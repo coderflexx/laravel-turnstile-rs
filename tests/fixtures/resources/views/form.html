@@ -1,0 +1,6 @@
+<form action="/api/contact" method="post">
+    {{ csrf_field() }}
+    <input type="text" name="name">
+    {{ turnstile_widget(theme="dark", language="fr", callback="onTurnstile", attrs={"data-action": "contact", "class": "mt-4"}) }}
+    <p class="key">{{ turnstile_site_key }}</p>
+</form>

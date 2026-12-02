@@ -1,0 +1,26 @@
+[package]
+name = "laravel-turnstile"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Cloudflare Turnstile CAPTCHA for Laravel Rust: a siteverify client, a validation rule and the widget markup."
+license = "MIT"
+repository = "https://github.com/coderflexx/laravel-turnstile-rs"
+readme = "README.md"
+keywords = ["laravel", "turnstile", "captcha", "cloudflare", "validation"]
+categories = ["web-programming"]
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
+
+[features]
+default = ["minijinja"]
+# Registers the `turnstile_widget()` template function in the MiniJinja engine.
+minijinja = ["laravel-rust/minijinja"]
+
+[dependencies]
+laravel-rust = { version = "0.1.4", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["minijinja"] }
