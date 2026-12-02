@@ -1,4 +1,5 @@
 use std::fmt;
+use std::net::IpAddr;
 
 use laravel::http::{Request, client};
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,9 @@ pub const SITEVERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0
 
 /// The form field the widget fills with its token.
 pub const RESPONSE_FIELD: &str = "cf-turnstile-response";
+
+/// The longest token Cloudflare issues. Longer values are rejected without asking Cloudflare.
+pub const MAX_TOKEN_LENGTH: usize = 2048;
 
 /// The message a [`SiteverifyResponse`] carries when Cloudflare answers with an empty body.
 pub const UNKNOWN_ERROR_MESSAGE: &str = "Unknown error occurred, please try again";
@@ -55,6 +59,16 @@ pub struct SiteverifyResponse {
 }
 
 impl SiteverifyResponse {
+    /// A failed response with one of Cloudflare's error codes, for tokens rejected before any
+    /// request is sent.
+    pub fn rejected(error_code: &str) -> Self {
+        Self {
+            success: false,
+            error_codes: vec![error_code.to_owned()],
+            ..Self::default()
+        }
+    }
+
     /// The failed response used when Cloudflare answers with an empty body.
     pub fn unknown() -> Self {
         Self {
@@ -143,7 +157,9 @@ impl Turnstile {
 
     /// Asks Cloudflare whether `token` is valid.
     ///
-    /// A missing token is still sent, so Cloudflare answers with `missing-input-response`.
+    /// A missing or blank token, or one longer than [`MAX_TOKEN_LENGTH`], fails with
+    /// `missing-input-response` or `invalid-input-response` without a request to Cloudflare, so
+    /// empty or oversized submissions cost nothing.
     ///
     /// # Errors
     ///
@@ -154,14 +170,42 @@ impl Turnstile {
         &self,
         token: Option<&str>,
     ) -> Result<SiteverifyResponse, TurnstileError> {
+        self.validate_from(token, None).await
+    }
+
+    /// Asks Cloudflare whether `token` is valid, and passes the visitor's IP address along as
+    /// Cloudflare recommends. An unspecified address such as `0.0.0.0` isn't sent.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`validate`](Self::validate) does.
+    pub async fn validate_from(
+        &self,
+        token: Option<&str>,
+        remote_ip: Option<IpAddr>,
+    ) -> Result<SiteverifyResponse, TurnstileError> {
         let secret = self
             .secret_key
             .as_deref()
             .ok_or(TurnstileError::MissingSecretKey)?;
 
+        let token = match token.map(str::trim) {
+            None | Some("") => return Ok(SiteverifyResponse::rejected("missing-input-response")),
+            Some(token) if token.len() > MAX_TOKEN_LENGTH => {
+                return Ok(SiteverifyResponse::rejected("invalid-input-response"));
+            }
+            Some(token) => token,
+        };
+
+        let mut body = json!({ "secret": secret, "response": token });
+
+        if let Some(ip) = remote_ip.filter(|ip| !ip.is_unspecified()) {
+            body["remoteip"] = json!(ip.to_string());
+        }
+
         let response = client::post(&self.url)
             .accept_json()
-            .json(json!({ "secret": secret, "response": token }))
+            .json(body)
             .await
             .map_err(TurnstileError::Connection)?;
 
@@ -184,7 +228,8 @@ impl Turnstile {
         serde_json::from_value(value).map_err(TurnstileError::InvalidResponse)
     }
 
-    /// Reads the `cf-turnstile-response` field from the request's body and validates it.
+    /// Reads the `cf-turnstile-response` field from the request's body and validates it, sending
+    /// the request's IP address along.
     ///
     /// # Errors
     ///
@@ -195,7 +240,9 @@ impl Turnstile {
     ) -> laravel::Result<SiteverifyResponse> {
         let token = token_from(request).await?;
 
-        Ok(self.validate(token.as_deref()).await?)
+        Ok(self
+            .validate_from(token.as_deref(), Some(request.ip()))
+            .await?)
     }
 }
 

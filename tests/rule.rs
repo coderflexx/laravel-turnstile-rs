@@ -42,16 +42,15 @@ async fn an_invalid_token_fails_validation(app: Application) {
 
 #[laravel::test(app = common::create)]
 async fn a_missing_token_fails_validation(app: Application) {
-    let _http = client::fake().with(
-        SITEVERIFY,
-        json!({ "success": false, "error-codes": ["missing-input-response"] }),
-    );
+    let http = client::fake();
 
     app.post("/api/contact")
         .form([("name", "Oussama")])
         .await
         .assert_status(422)
-        .assert_invalid(&["cf-turnstile-response"]);
+        .assert_invalid_messages(&[("cf-turnstile-response", DEFAULT_ERROR_MESSAGE)]);
+
+    http.assert_nothing_sent();
 }
 
 fn custom_message() -> Application {

@@ -46,8 +46,8 @@ mod rule;
 mod widget;
 
 pub use crate::client::{
-    RESPONSE_FIELD, SITEVERIFY_URL, SiteverifyResponse, Turnstile, UNKNOWN_ERROR_MESSAGE, validate,
-    validate_request,
+    MAX_TOKEN_LENGTH, RESPONSE_FIELD, SITEVERIFY_URL, SiteverifyResponse, Turnstile,
+    UNKNOWN_ERROR_MESSAGE, validate, validate_request,
 };
 pub use crate::config::{DEFAULT_ERROR_MESSAGE, TurnstileConfig};
 pub use crate::error::TurnstileError;

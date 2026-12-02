@@ -61,7 +61,7 @@ impl ServiceProvider for TurnstileServiceProvider {
 #[cfg(feature = "minijinja")]
 mod template {
     use laravel::view::minijinja::value::{Kwargs as MiniKwargs, ValueKind};
-    use laravel::view::minijinja::{Error, Value};
+    use laravel::view::minijinja::{Error, ErrorKind, Value};
 
     use crate::widget::Widget;
 
@@ -101,6 +101,14 @@ mod template {
                     ValueKind::Undefined | ValueKind::None => widget,
                     ValueKind::Bool if value.is_true() => widget.flag(name),
                     ValueKind::Bool => widget,
+                    ValueKind::Seq | ValueKind::Map | ValueKind::Iterable => {
+                        return Err(Error::new(
+                            ErrorKind::InvalidOperation,
+                            format!(
+                                "the `{name}` attribute of turnstile_widget() must be text, a number or a boolean"
+                            ),
+                        ));
+                    }
                     _ => widget.attribute(name, value.to_string()),
                 };
             }

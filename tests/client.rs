@@ -3,7 +3,8 @@ mod common;
 use laravel::http::{Method, client};
 use laravel::testing::prelude::*;
 use laravel_turnstile::{
-    SITEVERIFY_URL, SiteverifyResponse, Turnstile, TurnstileError, UNKNOWN_ERROR_MESSAGE,
+    MAX_TOKEN_LENGTH, SITEVERIFY_URL, SiteverifyResponse, Turnstile, TurnstileError,
+    UNKNOWN_ERROR_MESSAGE,
 };
 use serde_json::json;
 
@@ -60,16 +61,47 @@ async fn an_invalid_token_fails_with_error_codes(_app: Application) {
 }
 
 #[laravel::test(app = common::create)]
-async fn a_missing_token_is_still_sent(_app: Application) {
-    let http = client::fake().with(
-        SITEVERIFY,
-        json!({ "success": false, "error-codes": ["missing-input-response"] }),
-    );
+async fn a_missing_or_blank_token_is_rejected_without_a_request(_app: Application) {
+    let http = client::fake();
 
-    let response = laravel_turnstile::validate(None).await.unwrap();
+    for token in [None, Some(""), Some("   ")] {
+        let response = laravel_turnstile::validate(token).await.unwrap();
+
+        assert!(!response.success);
+        assert_eq!(response.error_codes, ["missing-input-response"]);
+    }
+
+    http.assert_nothing_sent();
+}
+
+#[laravel::test(app = common::create)]
+async fn an_oversized_token_is_rejected_without_a_request(_app: Application) {
+    let http = client::fake();
+    let token = "x".repeat(MAX_TOKEN_LENGTH + 1);
+
+    let response = laravel_turnstile::validate(Some(&token)).await.unwrap();
 
     assert!(!response.success);
-    http.assert_sent(|request| request.data()["response"].is_null());
+    assert_eq!(response.error_codes, ["invalid-input-response"]);
+    http.assert_nothing_sent();
+}
+
+#[laravel::test(app = common::create)]
+async fn the_remote_ip_is_sent_when_known(_app: Application) {
+    let http = client::fake().with(SITEVERIFY, json!({ "success": true }));
+    let turnstile = Turnstile::new(common::SECRET_KEY);
+
+    turnstile
+        .validate_from(Some("token"), Some("203.0.113.5".parse().unwrap()))
+        .await
+        .unwrap();
+    turnstile
+        .validate_from(Some("token"), Some("0.0.0.0".parse().unwrap()))
+        .await
+        .unwrap();
+
+    http.assert_sent(|request| request.data()["remoteip"] == "203.0.113.5");
+    http.assert_sent(|request| request.data().get("remoteip").is_none());
 }
 
 #[laravel::test(app = common::create)]
@@ -116,7 +148,10 @@ async fn an_answer_that_is_not_json_is_an_error(_app: Application) {
 }
 
 fn without_keys() -> Application {
-    common::base().create()
+    // Blank, so a TURNSTILE_SECRET_KEY exported in the shell can't leak into the test.
+    common::base()
+        .with_envs([("TURNSTILE_SITE_KEY", ""), ("TURNSTILE_SECRET_KEY", "")])
+        .create()
 }
 
 #[laravel::test(app = without_keys)]

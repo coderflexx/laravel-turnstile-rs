@@ -1,0 +1,22 @@
+[package]
+name = "turnstile-contact-form"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# A standalone application, not a member of the crate's workspace.
+[workspace]
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "turnstile-contact-form"
+path = "src/main.rs"
+
+[dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["minijinja"] }
+laravel-turnstile = { path = "../.." }
+serde = { version = "1", features = ["derive"] }

@@ -124,7 +124,7 @@ pub async fn store(Valid(contact): Valid<Contact>) -> Redirect {
 }
 ```
 
-The rule also runs when the field is missing, so a form posted without the widget fails as well. To replace the message for one field, chain `.message(..)`:
+The rule also runs when the field is missing, so a form posted without the widget fails as well. A missing, blank or oversized token (Cloudflare's tokens are at most 2048 characters) fails without a request to Cloudflare, so bots posting empty forms don't make your application call out. To replace the message for one field, chain `.message(..)`:
 
 ```rust
 #[validate(TurnstileCheck.message("Please complete the challenge."))]
@@ -134,7 +134,7 @@ When the secret key is missing or Cloudflare can't be reached, the rule stops va
 
 ### Checking a token yourself
 
-`validate_request` reads `cf-turnstile-response` from the request and asks Cloudflare about it:
+`validate_request` reads `cf-turnstile-response` from the request and asks Cloudflare about it, passing the visitor's IP address along as Cloudflare recommends:
 
 ```rust
 use laravel::http::Request;
@@ -166,7 +166,7 @@ pub async fn verify(turnstile: Inject<Turnstile>) -> laravel::Result<String> {
 
 The answer is a `SiteverifyResponse` with Cloudflare's fields: `success`, `error_codes`, `challenge_ts`, `hostname`, `action`, `cdata` and `metadata`. A token that Cloudflare rejects is not an error: `success` is `false`. A `TurnstileError` means the check couldn't run, because the secret key is missing, the request failed, Cloudflare answered with an error status, or its answer wasn't JSON. When Cloudflare answers with an empty body, you get a failed response with a `message` instead.
 
-`Turnstile::new(secret)` builds a client with its own secret key, and `with_url(..)` points it somewhere other than Cloudflare's siteverify endpoint.
+`Turnstile::new(secret)` builds a client with its own secret key, and `with_url(..)` points it somewhere other than Cloudflare's siteverify endpoint. `validate_from(token, Some(ip))` sends the visitor's IP address with the token.
 
 ## Testing your application
 
@@ -198,7 +198,27 @@ async fn contact_form_rejects_robots(app: Application) {
 - The response is a typed `SiteverifyResponse` instead of an array, and failures are a `TurnstileError` enum instead of two exception classes.
 - The validation message isn't passed through a translator, because Laravel Rust doesn't ship one. Set `TURNSTILE_ERROR_MESSAGE` to the text in your language.
 - The rule runs on a missing token. The PHP rule skips an empty field unless you also add `required`. Failing the form is the safer default for a CAPTCHA.
+- Missing, blank and oversized tokens are rejected locally instead of being sent to Cloudflare, and `validate_request` sends the visitor's IP address. The PHP package sends every token and no IP.
 - Callbacks are left out of the markup when they are empty, instead of rendering empty `data-callback` attributes, and the script tag uses `async defer` as Cloudflare recommends.
+
+## Example application
+
+`examples/contact-form` is a small Laravel Rust application that uses the crate by path. It renders the widget in a form and validates submissions with `TurnstileCheck`. Its tests call Cloudflare's real siteverify endpoint with the testing secrets, one that always passes and one that always fails, so they need network access but no Cloudflare account:
+
+```bash
+cd examples/contact-form
+cargo test
+```
+
+To try it in a browser, create its `.env` file and start the server, then open http://127.0.0.1:8000:
+
+```bash
+cp .env.example .env && cargo run -- key:generate
+```
+
+```bash
+cargo run
+```
 
 ## Testing
 

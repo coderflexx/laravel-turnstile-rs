@@ -152,7 +152,11 @@ impl Widget {
         let mut html = format!(r#"<div class="{}""#, escape(&class));
 
         for (name, value) in defaults {
-            if self.attributes.iter().any(|(custom, _)| custom == name) {
+            if self
+                .attributes
+                .iter()
+                .any(|(custom, _)| custom.eq_ignore_ascii_case(name))
+            {
                 continue;
             }
 
@@ -184,7 +188,8 @@ impl Widget {
             return;
         }
 
-        self.attributes.retain(|(existing, _)| *existing != name);
+        self.attributes
+            .retain(|(existing, _)| !existing.eq_ignore_ascii_case(&name));
         self.attributes.push((name, value));
     }
 }
@@ -290,6 +295,20 @@ mod tests {
             html,
             r#"<div class="cf-turnstile mt-4 mx-auto" data-sitekey="key" data-language="en-US" data-size="normal" data-theme="light" data-action="login" hidden></div>"#
         );
+    }
+
+    #[test]
+    fn overrides_ignore_the_attribute_name_case() {
+        let html = Widget::new("key")
+            .attribute("Data-Theme", "dark")
+            .attribute("data-action", "a")
+            .attribute("DATA-ACTION", "b")
+            .render();
+
+        assert!(!html.contains(r#"data-theme="auto""#));
+        assert!(html.contains(r#"Data-Theme="dark""#));
+        assert!(!html.contains(r#"data-action="a""#));
+        assert!(html.contains(r#"DATA-ACTION="b""#));
     }
 
     #[test]
