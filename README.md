@@ -6,11 +6,13 @@ It is the Rust counterpart of the [`coderflex/laravel-turnstile`](https://github
 
 ## Installation
 
-Add the crate to your application:
+Add the crate to your application from its GitHub release:
 
 ```bash
-cargo add laravel-turnstile
+cargo add laravel-turnstile --git https://github.com/coderflexx/laravel-turnstile-rs --tag v0.1.0
 ```
+
+The repository is private for now, so Cargo needs your GitHub access to fetch it. Run `gh auth setup-git` once, then set `net.git-fetch-with-cli = true` in `~/.cargo/config.toml` so Cargo uses those credentials.
 
 Then register its service provider in `src/app.rs`:
 
